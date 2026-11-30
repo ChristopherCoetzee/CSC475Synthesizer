@@ -9,6 +9,7 @@
 */
 
 #include "FilterData.h"
+#include <cmath>
 
 
 void FilterData::prepareToPlay (double sampleRate, int samplesPerBlock, int numChannels)
@@ -20,20 +21,60 @@ void FilterData::prepareToPlay (double sampleRate, int samplesPerBlock, int numC
     specification.numChannels = numChannels;
     
     filter.prepare(specification);
+    maximumCutoffHz = juce::jmin(
+        20000.0f,
+        static_cast<float>(sampleRate * 0.45));
+
+    baseCutoffHz = juce::jlimit(
+        20.0f, maximumCutoffHz, baseCutoffHz);
+
+    filter.setCutoffFrequency(baseCutoffHz);
     isPrepared = true;
 }
-void FilterData::process(juce::AudioBuffer<float>& buffer)
+void FilterData::process(
+    juce::AudioBuffer<float>& buffer,
+    juce::ADSR& modulationEnvelope)
 {
     jassert(isPrepared);
-    
-    juce::dsp::AudioBlock<float> audioBlock { buffer };
-    filter.process(juce::dsp::ProcessContextReplacing<float> { audioBlock }); // replaces the content in the buffer with filtered audio
+
+    auto* const* channels = buffer.getArrayOfWritePointers();
+
+    for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+    {
+        // Advance the envelope once per audio sample.
+        const float envelopeValue =
+            modulationEnvelope.getNextSample();
+
+        // Convert envelope height into a frequency multiplier.
+        const float multiplier = std::pow(
+            2.0f,
+            modulationDepthOctaves * envelopeValue);
+
+        const float cutoffHz = juce::jlimit(
+            20.0f,
+            maximumCutoffHz,
+            baseCutoffHz * multiplier);
+
+        filter.setCutoffFrequency(cutoffHz);
+
+        // Both channels use the same envelope value.
+        for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+        {
+            channels[channel][sample] = filter.processSample(
+                channel,
+                channels[channel][sample]);
+        }
+    }
+
+    filter.snapToZero();
 }
 void FilterData::reset()
 {
     filter.reset();
 }
-void FilterData::updateParameters(const int filterType, const float frequency, const float resonance, const float modulator)
+void FilterData::updateParameters(  int filterType,
+                                  float frequency,
+                                  float resonance)
 {
     switch (filterType)
     {
@@ -57,10 +98,10 @@ void FilterData::updateParameters(const int filterType, const float frequency, c
             break;
     }
     
-    float modFreq = frequency;
-    modFreq = std::fmin(std::fmax(modFreq, 20.0f), 20000.0f);
-    
-    
-    filter.setCutoffFrequency(modFreq);
+    baseCutoffHz = juce::jlimit(
+        20.0f,
+        maximumCutoffHz,
+        frequency);
+
     filter.setResonance(resonance);
 }

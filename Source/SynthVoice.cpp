@@ -76,7 +76,7 @@ void SynthVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
 
     adsr.applyEnvelopeToBuffer(synthesizerBuffer, 0, numSamples);
 
-    filter.process(synthesizerBuffer);
+    filter.process(synthesizerBuffer, modAdsr);
 
     gain.process(juce::dsp::ProcessContextReplacing<float>(audioBlock));
 
@@ -90,12 +90,13 @@ void SynthVoice::renderNextBlock(juce::AudioBuffer<float>& outputBuffer,
         clearCurrentNote();
 }
 
-void SynthVoice::updateFilter (const int filterType, const float cutoff, const float resonance)
+void SynthVoice::updateFilter(
+    const int filterType,
+    const float cutoff,
+    const float resonance)
 {
-    float modulator = modAdsr.getNextSample();
-    filter.updateParameters(filterType, cutoff,resonance, modulator);
+    filter.updateParameters(filterType, cutoff, resonance);
 }
-
 void SynthVoice::updateModAdsr (const float attack, const float decay, const float sustain, const float release)
 {
     modAdsr.updateADSR(attack, decay, sustain, release);
