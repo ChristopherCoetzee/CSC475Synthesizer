@@ -42,6 +42,10 @@ constexpr int rmsRowHeight = 18;
 constexpr int centroidRowHeight = 18;
 constexpr int flatnessRowHeight = 18;
 
+constexpr int captureButtonWidth = 180;
+constexpr int captureButtonHeight = 32;
+constexpr int captureStatusHeight = 16;
+
 namespace Colours
 {
 const auto paper        = juce::Colour(0xfffffdf6); // white paper
@@ -270,6 +274,49 @@ CSC475SynthesizerAudioProcessorEditor (
         BinaryData::cats_pngSize);
     
     setSize (Layout::editorWidth, Layout::editorHeight);
+    
+    captureButton.setLookAndFeel(&captureLookAndFeel);
+
+    captureButton.setColour(
+        juce::TextButton::buttonColourId,
+        Layout::Colours::inputPink.withAlpha(0.25f));
+
+    captureButton.setColour(
+        juce::TextButton::buttonOnColourId,
+        Layout::Colours::modGreen.withAlpha(0.35f));
+
+    captureButton.setColour(
+        juce::TextButton::textColourOffId,
+        Layout::Colours::textDark);
+
+    captureButton.setColour(
+        juce::TextButton::textColourOnId,
+        Layout::Colours::textDark);
+
+    captureButton.setTooltip(
+        "Hold the current FM depth, filter frequency and resonance.");
+
+    captureButton.onClick = [this]
+    {
+        audioProcessor.setCaptureEnabled(
+            !audioProcessor.isSoundCaptured());
+    };
+
+    addAndMakeVisible(captureButton);
+
+    captureStatusLabel.setFont(
+        KittyFont::make(Layout::noteFontSize));
+
+    captureStatusLabel.setColour(
+        juce::Label::textColourId,
+        Layout::Colours::textDark);
+
+    captureStatusLabel.setJustificationType(
+        juce::Justification::centredLeft);
+
+    addAndMakeVisible(captureStatusLabel);
+
+    updateCaptureDisplay();
 
     startTimerHz(Layout::meterRefreshHz);
 }
@@ -278,6 +325,7 @@ CSC475SynthesizerAudioProcessorEditor::
 ~CSC475SynthesizerAudioProcessorEditor()
 {
     stopTimer();
+    captureButton.setLookAndFeel(nullptr);
     setLookAndFeel (nullptr);
 }
 void CSC475SynthesizerAudioProcessorEditor::paint(
@@ -362,11 +410,35 @@ void CSC475SynthesizerAudioProcessorEditor::paint(
         rmsArea.removeFromTop(Layout::flatnessRowHeight),
         juce::Justification::centredLeft);
 
-    drawReservedPanel (
+    // Leave space on the right for the capture button.
+    auto inputHeadingBounds = inputControlsBounds;
+    inputHeadingBounds.setWidth(
+        inputHeadingBounds.getWidth()
+        - Layout::captureButtonWidth
+        - Layout::gap
+        - Layout::panelPadding);
+
+    drawReservedPanel(
         g,
         inputControlsBounds,
-        "Sound input controls",
-        "Reserved for input source selection and associated buttons.");
+        "",
+        "");
+
+    // Match the existing pink border and orange heading.
+    g.setColour(Layout::Colours::inputPink);
+    g.drawRect(inputControlsBounds, 2);
+
+    auto inputTitleArea =
+        inputHeadingBounds.reduced(Layout::panelPadding);
+
+    g.setColour(juce::Colour(0xfff88b18));
+    g.setFont(KittyFont::make(Layout::titleFontSize));
+
+    g.drawFittedText(
+        "SOUND INPUT CONTROLS",
+        inputTitleArea.removeFromTop(Layout::titleHeight),
+        juce::Justification::centredLeft,
+        1);
 
     drawReservedPanel (
         g,
@@ -395,6 +467,23 @@ void CSC475SynthesizerAudioProcessorEditor::resized()
     // 3. Sound input controls above the keyboard
     inputControlsBounds =
         content.removeFromBottom(Layout::inputControlsHeight);
+    
+    auto inputArea =
+        inputControlsBounds.reduced(Layout::panelPadding);
+
+    auto buttonArea =
+        inputArea.removeFromRight(Layout::captureButtonWidth);
+
+    captureButton.setBounds(
+        buttonArea.withSizeKeepingCentre(
+            Layout::captureButtonWidth,
+            Layout::captureButtonHeight));
+
+    inputArea.removeFromRight(Layout::gap);
+    inputArea.removeFromTop(Layout::titleHeight);
+
+    captureStatusLabel.setBounds(
+        inputArea.removeFromTop(Layout::captureStatusHeight));
 
     content.removeFromBottom(Layout::gap);
 
@@ -476,6 +565,8 @@ void CSC475SynthesizerAudioProcessorEditor::resized()
 
 void CSC475SynthesizerAudioProcessorEditor::timerCallback()
 {
+    updateCaptureDisplay();
+    
     // Update the control indicators
     osc.setEffectiveFmDepth(
         audioProcessor.effectiveFmDepthForDisplay.load());
@@ -543,3 +634,18 @@ void CSC475SynthesizerAudioProcessorEditor::timerCallback()
     repaint(voiceVisualBounds);
 }
 
+void CSC475SynthesizerAudioProcessorEditor::updateCaptureDisplay()
+{
+    const bool captured = audioProcessor.isSoundCaptured();
+
+    captureButton.setToggleState(
+        captured,
+        juce::dontSendNotification);
+
+    captureButton.setButtonText(
+        captured ? "Return to live" : "Capture sound");
+
+    captureStatusLabel.setText(
+        captured ? "Sound captured" : "Live voice control",
+        juce::dontSendNotification);
+}

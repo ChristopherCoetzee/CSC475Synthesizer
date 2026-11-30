@@ -8,6 +8,7 @@
 #include "OscComponent.h"
 #include "FilterComponent.h"
 #include "SynthScopeComponent.h"
+#include "KittyFont.h"
 
 #include <array>
 
@@ -30,6 +31,22 @@ private:
 
     // Look and feel
     juce::LookAndFeel_V4 blackLookAndFeel;
+    
+    class CaptureLookAndFeel : public juce::LookAndFeel_V4
+    {
+    public:
+        juce::Font getTextButtonFont(
+            juce::TextButton&, int) override
+        {
+            return KittyFont::make(18.0f);
+        }
+    };
+
+    CaptureLookAndFeel captureLookAndFeel;
+    juce::TextButton captureButton { "Capture sound" };
+    juce::Label captureStatusLabel;
+
+    void updateCaptureDisplay();
 
     // Synth controls
     OscComponent osc;

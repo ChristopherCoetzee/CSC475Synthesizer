@@ -65,10 +65,30 @@ public:
     std::atomic<float> inputCentroidHz { 0.0f };
     std::atomic<float> inputSpectralFlatness { 0.0f };
     std::atomic<float> effectiveResonanceForDisplay { 1.0f };
+    
+    void setCaptureEnabled(bool enabled)
+    {
+        captureRequested.store(enabled);
+    }
+    
+    bool isSoundCaptured() const
+    {
+        return captureActiveForDisplay.load();
+    }
 
 private:
     //==============================================================================
     juce::Synthesiser synthesizer;
+    
+    std::atomic<bool> captureRequested { false };
+    std::atomic<bool> captureActiveForDisplay { false };
+
+    bool captureActive { false };
+
+    float capturedFmDepth { 0.0f };
+    float capturedFilterFrequency { 200.0f };
+    float capturedResonance { 1.0f };
+    
     // Temporary MIDI note testing
     int testMidiCycleSample = 0;
 

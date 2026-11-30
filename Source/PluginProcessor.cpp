@@ -404,82 +404,119 @@ void CSC475SynthesizerAudioProcessor::processBlock (juce::AudioBuffer<float>& bu
     for (auto i = 0; i < totalNumOutputChannels; ++i)
         buffer.clear (i, 0, buffer.getNumSamples());
 
+    // Calculate the values that live voice control would produce.
+    constexpr float voiceAmount = 200.0f;
+    constexpr float voiceFilterOctaves = 2.0f;
+
+    const float manualFmDepth =
+        apvts.getRawParameterValue("FMDEPTH")->load();
+
+    const float manualFilterFrequency =
+        apvts.getRawParameterValue("FILTERFREQUENCY")->load();
+
     const float manualResonance =
         apvts.getRawParameterValue("FILTERRESONANCE")->load();
 
-    const float effectiveResonance = juce::jlimit(
+    const float liveFmDepth = juce::jlimit(
+        0.0f,
+        1000.0f,
+        manualFmDepth + voiceAmount * smoothedVoiceLevel);
+
+    const float frequencyMultiplier = std::pow(
+        2.0f,
+        voiceFilterOctaves * smoothedVoiceBrightness);
+
+    const float maximumCutoffHz = juce::jmin(
+        20000.0f,
+        static_cast<float>(getSampleRate() * 0.45));
+
+    const float liveFilterFrequency = juce::jlimit(
+        20.0f,
+        maximumCutoffHz,
+        manualFilterFrequency * frequencyMultiplier);
+
+    const float liveResonance = juce::jlimit(
         1.0f,
         10.0f,
         manualResonance + smoothedResonanceBoost);
 
+    // Read the button's requested mode once for this audio block.
+    const bool shouldCapture = captureRequested.load();
+
+    // Save values only when entering captured mode.
+    if (shouldCapture && !captureActive)
+    {
+        capturedFmDepth = liveFmDepth;
+        capturedFilterFrequency = liveFilterFrequency;
+        capturedResonance = liveResonance;
+    }
+
+    captureActive = shouldCapture;
+
+    // Choose the values that will actually drive the synthesizer.
+    const float effectiveFmDepth =
+        captureActive ? capturedFmDepth : liveFmDepth;
+
+    const float effectiveFilterFrequency = juce::jlimit(
+        20.0f,
+        maximumCutoffHz,
+        captureActive ? capturedFilterFrequency : liveFilterFrequency);
+
+    const float effectiveResonance =
+        captureActive ? capturedResonance : liveResonance;
+
+    // Visual markers show the values actually being used.
+    effectiveFmDepthForDisplay.store(effectiveFmDepth);
+    effectiveFilterFrequencyForDisplay.store(effectiveFilterFrequency);
     effectiveResonanceForDisplay.store(effectiveResonance);
+    captureActiveForDisplay.store(captureActive);
 
-
+    // Apply the chosen values to every synth voice.
     for (int i = 0; i < synthesizer.getNumVoices(); ++i)
     {
-        if (auto voice = dynamic_cast<SynthVoice*>(synthesizer.getVoice(i))) {
-
+        if (auto* voice =
+                dynamic_cast<SynthVoice*>(synthesizer.getVoice(i)))
+        {
             auto& attack = *apvts.getRawParameterValue("ATTACK");
             auto& decay = *apvts.getRawParameterValue("DECAY");
-            auto& sustain = *apvts.getRawParameterValue("SUSTAIN" );
+            auto& sustain = *apvts.getRawParameterValue("SUSTAIN");
             auto& release = *apvts.getRawParameterValue("RELEASE");
 
             auto& oscWave = *apvts.getRawParameterValue("OSC1WAVETYPE");
-            auto& fmDepth =  *apvts.getRawParameterValue("FMDEPTH");
-            auto& fmFrequency =  *apvts.getRawParameterValue("FMFREQUENCY");
+            auto& fmFrequency = *apvts.getRawParameterValue("FMFREQUENCY");
 
             auto& modAttack = *apvts.getRawParameterValue("MODATTACK");
             auto& modDecay = *apvts.getRawParameterValue("MODDECAY");
-            auto& modSustain = *apvts.getRawParameterValue("MODSUSTAIN" );
+            auto& modSustain = *apvts.getRawParameterValue("MODSUSTAIN");
             auto& modRelease = *apvts.getRawParameterValue("MODRELEASE");
 
             auto& filterType = *apvts.getRawParameterValue("FILTERTYPE");
-            auto& filterFrequency = *apvts.getRawParameterValue("FILTERFREQUENCY");
 
+            voice->getOscillator().setWaveType(
+                static_cast<int>(oscWave.load()));
 
+            voice->getOscillator().setFMParameters(
+                effectiveFmDepth,
+                fmFrequency.load());
 
-
-            voice->getOscillator().setWaveType(oscWave);
-
-            constexpr float voiceAmount = 200.0f;
-            const float effectiveFmDepth = juce::jlimit(0.0f, 1000.0f, fmDepth.load() + voiceAmount * smoothedVoiceLevel);
-
-            // to reflect change in our gui as we sing.
-            effectiveFmDepthForDisplay.store(effectiveFmDepth);
-
-            voice-> getOscillator().setFMParameters(effectiveFmDepth, fmFrequency.load());
-
-            voice->updateAdsr(attack, decay, sustain, release);
-            // maximum upward filter movement caused by voice brightness
-            constexpr float voiceFilterOctaves = 2.0f;
-
-            const float frequencyMultiplier = std::pow(
-                2.0f,
-                voiceFilterOctaves * smoothedVoiceBrightness);
-
-            const float maximumCutoffHz = juce::jmin(
-                20000.0f,
-                static_cast<float>(getSampleRate() * 0.45));
-
-            const float effectiveFilterFrequency = juce::jlimit(
-                20.0f,
-                maximumCutoffHz,
-                filterFrequency.load() * frequencyMultiplier);
-
-            effectiveFilterFrequencyForDisplay.store(effectiveFilterFrequency);
-
+            voice->updateAdsr(
+                attack.load(), decay.load(),
+                sustain.load(), release.load());
 
             voice->updateFilter(
-                filterType.load(),
+                static_cast<int>(filterType.load()),
                 effectiveFilterFrequency,
                 effectiveResonance);
-            voice->updateModAdsr(modAttack, modDecay,modSustain, modRelease);
+
+            voice->updateModAdsr(
+                modAttack.load(), modDecay.load(),
+                modSustain.load(), modRelease.load());
         }
     }
     
     // TEMPORARY TEST: Play middle C every 2 seconds
    #if JUCE_DEBUG
-    constexpr bool enableTestMidiNote = true;
+    constexpr bool enableTestMidiNote = false;
 
     if (enableTestMidiNote && getSampleRate() > 0.0)
     {
