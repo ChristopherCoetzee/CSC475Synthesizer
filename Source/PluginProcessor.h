@@ -56,6 +56,7 @@ public:
     void setStateInformation (const void* data, int sizeInBytes) override;
 
     juce::AudioProcessorValueTreeState apvts;
+    juce::MidiKeyboardState keyboardState;
     std::atomic<float> inputRms { 0.0f};
     int readWaveformSamples (float* destination, int maxSamples);
     int readSynthWaveformSamples(float* destination, int maxSamples);

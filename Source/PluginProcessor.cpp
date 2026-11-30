@@ -104,6 +104,7 @@ void CSC475SynthesizerAudioProcessor::prepareToPlay(
                                     
     double sampleRate, int samplesPerBlock)
 {
+    keyboardState.reset();
     testMidiCycleSample = 0;
     
 
@@ -551,7 +552,11 @@ void CSC475SynthesizerAudioProcessor::processBlock (juce::AudioBuffer<float>& bu
    #endif
 
     
-    
+    keyboardState.processNextMidiBuffer(
+        midiMessages,
+        0,
+        buffer.getNumSamples(),
+        true);
 
     synthesizer.renderNextBlock(buffer, midiMessages, 0, buffer.getNumSamples()); // renders the synths sounds
     

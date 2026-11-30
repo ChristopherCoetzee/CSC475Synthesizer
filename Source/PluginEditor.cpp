@@ -46,6 +46,8 @@ constexpr int captureButtonWidth = 180;
 constexpr int captureButtonHeight = 32;
 constexpr int captureStatusHeight = 16;
 
+constexpr int midiTitleWidth = 160;
+
 namespace Colours
 {
 const auto paper        = juce::Colour(0xfffffdf6); // white paper
@@ -253,6 +255,57 @@ CSC475SynthesizerAudioProcessorEditor (
     
 
     addAndMakeVisible(synthWaveform);
+    
+    midiKeyboard.setMidiChannelsToDisplay(0xffff);
+
+    midiKeyboard.setMidiChannel(1);
+
+    midiKeyboard.clearKeyMappings();
+    midiKeyboard.setWantsKeyboardFocus(false);
+    midiKeyboard.setMouseClickGrabsKeyboardFocus(false);
+
+    midiKeyboard.setKeyWidth(40.0f);
+    midiKeyboard.setLowestVisibleKey(48);
+    midiKeyboard.setScrollButtonsVisible(true);
+    midiKeyboard.setScrollButtonWidth(18);
+
+    midiKeyboard.setColour(
+        juce::MidiKeyboardComponent::whiteNoteColourId,
+        Layout::Colours::paper);
+
+    midiKeyboard.setColour(
+        juce::MidiKeyboardComponent::blackNoteColourId,
+        Layout::Colours::textDark);
+
+    midiKeyboard.setColour(
+        juce::MidiKeyboardComponent::keySeparatorLineColourId,
+        Layout::Colours::midiPurple);
+
+    midiKeyboard.setColour(
+        juce::MidiKeyboardComponent::keyDownOverlayColourId,
+        Layout::Colours::inputPink.withAlpha(0.85f));
+
+    midiKeyboard.setColour(
+        juce::MidiKeyboardComponent::mouseOverKeyOverlayColourId,
+        Layout::Colours::midiPurple.withAlpha(0.3f));
+
+    midiKeyboard.setColour(
+        juce::MidiKeyboardComponent::textLabelColourId,
+        Layout::Colours::midiText);
+
+    midiKeyboard.setColour(
+        juce::MidiKeyboardComponent::shadowColourId,
+        juce::Colours::transparentBlack);
+
+    midiKeyboard.setColour(
+        juce::MidiKeyboardComponent::upDownButtonBackgroundColourId,
+        Layout::Colours::midiPurple.withAlpha(0.2f));
+
+    midiKeyboard.setColour(
+        juce::MidiKeyboardComponent::upDownButtonArrowColourId,
+        Layout::Colours::midiText);
+
+    addAndMakeVisible(midiKeyboard);
 
 
     voiceWaveform.setSamplesPerBlock(Layout::waveformSamplesPerPoint);
@@ -440,11 +493,20 @@ void CSC475SynthesizerAudioProcessorEditor::paint(
         juce::Justification::centredLeft,
         1);
 
-    drawReservedPanel (
-        g,
-        midiBounds,
-        "Software MIDI",
-        "Reserved for an on-screen MIDI keyboard and controls.");
+    drawReservedPanel(g, midiBounds, "", "");
+
+    auto midiTitleArea =
+        midiBounds.reduced(Layout::panelPadding)
+                  .removeFromLeft(Layout::midiTitleWidth);
+
+    g.setColour(Layout::Colours::midiText);
+    g.setFont(KittyFont::make(Layout::titleFontSize));
+
+    g.drawFittedText(
+        "SOFTWARE MIDI",
+        midiTitleArea,
+        juce::Justification::centredLeft,
+        1);
 }
 
 
@@ -461,6 +523,14 @@ void CSC475SynthesizerAudioProcessorEditor::resized()
     // 2. MIDI keyboard at the very bottom
     midiBounds =
         content.removeFromBottom(Layout::midiHeight);
+
+    auto keyboardArea =
+        midiBounds.reduced(Layout::panelPadding);
+
+    keyboardArea.removeFromLeft(
+        Layout::midiTitleWidth + Layout::gap);
+
+    midiKeyboard.setBounds(keyboardArea);
 
     content.removeFromBottom(Layout::gap);
 

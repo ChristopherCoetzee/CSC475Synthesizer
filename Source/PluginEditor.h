@@ -53,6 +53,11 @@ private:
     AdsrComponent adsr;
     AdsrComponent modAdsr;
     FilterComponent filter;
+    
+    juce::MidiKeyboardComponent midiKeyboard {
+        audioProcessor.keyboardState,
+        juce::MidiKeyboardComponent::horizontalKeyboard
+    };
 
     // Live microphone waveform
     juce::AudioVisualiserComponent voiceWaveform { 1 };
