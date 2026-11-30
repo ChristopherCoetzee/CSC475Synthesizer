@@ -87,7 +87,7 @@ void drawReservedPanel(
         auto borderColour = Layout::Colours::midiPurple;
         auto titleColour = Layout::Colours::midiText;
 
-        if (title.startsWith("Synth Output"))
+    if (title.startsWith("Synthesizer Oscilloscope"))
         {
             borderColour = Layout::Colours::synthYellow;
             titleColour = juce::Colour(0xffb84be8);
@@ -414,7 +414,7 @@ void CSC475SynthesizerAudioProcessorEditor::paint(
     drawReservedPanel (
         g,
         audioVisualBounds,
-        "Synth Output Waveform",
+        "Synthesizer Oscilloscope",
         "");
 
     drawReservedPanel (
