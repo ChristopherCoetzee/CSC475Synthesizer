@@ -101,8 +101,12 @@ void CSC475SynthesizerAudioProcessor::changeProgramName (int index, const juce::
 
 //==============================================================================
 void CSC475SynthesizerAudioProcessor::prepareToPlay(
+                                    
     double sampleRate, int samplesPerBlock)
 {
+    testMidiCycleSample = 0;
+    
+
     smoothedVoiceLevel = 0.0f;
 
     voiceAnalysisSamples.fill(0.0f);
@@ -140,6 +144,11 @@ void CSC475SynthesizerAudioProcessor::prepareToPlay(
                 getTotalNumOutputChannels());
         }
     }
+    
+    
+
+
+
 }
 
 void CSC475SynthesizerAudioProcessor::releaseResources()
@@ -198,7 +207,11 @@ void CSC475SynthesizerAudioProcessor::processBlock (juce::AudioBuffer<float>& bu
     // we smooth the voice before we use it to map to fmDepth
 
     constexpr float noiseFloorRms = 0.005f;
-    constexpr float centroidNoiseFloorRms = 0.001f;
+   // constexpr float centroidNoiseFloorRms = 0.001f;
+    // Background noise was passing the low RMS threshold (0.001), causing its
+    // spectral centroid to increase the filter cutoff even when I wasn't making noise.
+    // I raised the threshold to 0.005 so only louder audio can affect the filter.
+    constexpr float centroidNoiseFloorRms = 0.005f;
     constexpr float fullVoiceRms = 0.1f;
 
     constexpr double smoothingSeconds = 0.05;
@@ -391,80 +404,189 @@ void CSC475SynthesizerAudioProcessor::processBlock (juce::AudioBuffer<float>& bu
     for (auto i = 0; i < totalNumOutputChannels; ++i)
         buffer.clear (i, 0, buffer.getNumSamples());
 
+    // Calculate the values that live voice control would produce.
+    constexpr float voiceAmount = 200.0f;
+    constexpr float voiceFilterOctaves = 2.0f;
+
+    const float manualFmDepth =
+        apvts.getRawParameterValue("FMDEPTH")->load();
+
+    const float manualFilterFrequency =
+        apvts.getRawParameterValue("FILTERFREQUENCY")->load();
+
     const float manualResonance =
         apvts.getRawParameterValue("FILTERRESONANCE")->load();
 
-    const float effectiveResonance = juce::jlimit(
+    const float liveFmDepth = juce::jlimit(
+        0.0f,
+        1000.0f,
+        manualFmDepth + voiceAmount * smoothedVoiceLevel);
+
+    const float frequencyMultiplier = std::pow(
+        2.0f,
+        voiceFilterOctaves * smoothedVoiceBrightness);
+
+    const float maximumCutoffHz = juce::jmin(
+        20000.0f,
+        static_cast<float>(getSampleRate() * 0.45));
+
+    const float liveFilterFrequency = juce::jlimit(
+        20.0f,
+        maximumCutoffHz,
+        manualFilterFrequency * frequencyMultiplier);
+
+    const float liveResonance = juce::jlimit(
         1.0f,
         10.0f,
         manualResonance + smoothedResonanceBoost);
 
+    // Read the button's requested mode once for this audio block.
+    const bool shouldCapture = captureRequested.load();
+
+    // Save values only when entering captured mode.
+    if (shouldCapture && !captureActive)
+    {
+        capturedFmDepth = liveFmDepth;
+        capturedFilterFrequency = liveFilterFrequency;
+        capturedResonance = liveResonance;
+    }
+
+    captureActive = shouldCapture;
+
+    // Choose the values that will actually drive the synthesizer.
+    const float effectiveFmDepth =
+        captureActive ? capturedFmDepth : liveFmDepth;
+
+    const float effectiveFilterFrequency = juce::jlimit(
+        20.0f,
+        maximumCutoffHz,
+        captureActive ? capturedFilterFrequency : liveFilterFrequency);
+
+    const float effectiveResonance =
+        captureActive ? capturedResonance : liveResonance;
+
+    // Visual markers show the values actually being used.
+    effectiveFmDepthForDisplay.store(effectiveFmDepth);
+    effectiveFilterFrequencyForDisplay.store(effectiveFilterFrequency);
     effectiveResonanceForDisplay.store(effectiveResonance);
+    captureActiveForDisplay.store(captureActive);
 
-
+    // Apply the chosen values to every synth voice.
     for (int i = 0; i < synthesizer.getNumVoices(); ++i)
     {
-        if (auto voice = dynamic_cast<SynthVoice*>(synthesizer.getVoice(i))) {
-
+        if (auto* voice =
+                dynamic_cast<SynthVoice*>(synthesizer.getVoice(i)))
+        {
             auto& attack = *apvts.getRawParameterValue("ATTACK");
             auto& decay = *apvts.getRawParameterValue("DECAY");
-            auto& sustain = *apvts.getRawParameterValue("SUSTAIN" );
+            auto& sustain = *apvts.getRawParameterValue("SUSTAIN");
             auto& release = *apvts.getRawParameterValue("RELEASE");
 
             auto& oscWave = *apvts.getRawParameterValue("OSC1WAVETYPE");
-            auto& fmDepth =  *apvts.getRawParameterValue("FMDEPTH");
-            auto& fmFrequency =  *apvts.getRawParameterValue("FMFREQUENCY");
+            auto& fmFrequency = *apvts.getRawParameterValue("FMFREQUENCY");
 
             auto& modAttack = *apvts.getRawParameterValue("MODATTACK");
             auto& modDecay = *apvts.getRawParameterValue("MODDECAY");
-            auto& modSustain = *apvts.getRawParameterValue("MODSUSTAIN" );
+            auto& modSustain = *apvts.getRawParameterValue("MODSUSTAIN");
             auto& modRelease = *apvts.getRawParameterValue("MODRELEASE");
 
             auto& filterType = *apvts.getRawParameterValue("FILTERTYPE");
-            auto& filterFrequency = *apvts.getRawParameterValue("FILTERFREQUENCY");
 
+            voice->getOscillator().setWaveType(
+                static_cast<int>(oscWave.load()));
 
+            voice->getOscillator().setFMParameters(
+                effectiveFmDepth,
+                fmFrequency.load());
 
-
-            voice->getOscillator().setWaveType(oscWave);
-
-            constexpr float voiceAmount = 200.0f;
-            const float effectiveFmDepth = juce::jlimit(0.0f, 1000.0f, fmDepth.load() + voiceAmount * smoothedVoiceLevel);
-
-            // to reflect change in our gui as we sing.
-            effectiveFmDepthForDisplay.store(effectiveFmDepth);
-
-            voice-> getOscillator().setFMParameters(effectiveFmDepth, fmFrequency.load());
-
-            voice->updateAdsr(attack, decay, sustain, release);
-            // maximum upward filter movement caused by voice brightness
-            constexpr float voiceFilterOctaves = 2.0f;
-
-            const float frequencyMultiplier = std::pow(
-                2.0f,
-                voiceFilterOctaves * smoothedVoiceBrightness);
-
-            const float maximumCutoffHz = juce::jmin(
-                20000.0f,
-                static_cast<float>(getSampleRate() * 0.45));
-
-            const float effectiveFilterFrequency = juce::jlimit(
-                20.0f,
-                maximumCutoffHz,
-                filterFrequency.load() * frequencyMultiplier);
-
-            effectiveFilterFrequencyForDisplay.store(effectiveFilterFrequency);
-
+            voice->updateAdsr(
+                attack.load(), decay.load(),
+                sustain.load(), release.load());
 
             voice->updateFilter(
-                filterType.load(),
+                static_cast<int>(filterType.load()),
                 effectiveFilterFrequency,
                 effectiveResonance);
-            voice->updateModAdsr(modAttack, modDecay,modSustain, modRelease);
+
+            voice->updateModAdsr(
+                modAttack.load(), modDecay.load(),
+                modSustain.load(), modRelease.load());
         }
     }
+    
+    // TEMPORARY TEST: Play middle C every 2 seconds
+   #if JUCE_DEBUG
+    constexpr bool enableTestMidiNote = false;
+
+    if (enableTestMidiNote && getSampleRate() > 0.0)
+    {
+        const int cycleSamples =
+            static_cast<int>(getSampleRate() * 2.0);
+
+        const int noteLength =
+            static_cast<int>(getSampleRate() * 1.25);
+
+        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+        {
+            if (testMidiCycleSample == 0)
+            {
+                midiMessages.addEvent(
+                    juce::MidiMessage::noteOn(1, 60, 0.6f),
+                    sample);
+            }
+
+            if (testMidiCycleSample == noteLength)
+            {
+                midiMessages.addEvent(
+                    juce::MidiMessage::noteOff(1, 60),
+                    sample);
+            }
+
+            ++testMidiCycleSample;
+
+            if (testMidiCycleSample >= cycleSamples)
+                testMidiCycleSample = 0;
+        }
+    }
+   #endif
+
+    
+    
 
     synthesizer.renderNextBlock(buffer, midiMessages, 0, buffer.getNumSamples()); // renders the synths sounds
+    
+    // Save the synthesized audio for the output waveform display
+    if (totalNumOutputChannels > 0 && buffer.getNumSamples() > 0)
+    {
+        int start1 = 0;
+        int size1 = 0;
+        int start2 = 0;
+        int size2 = 0;
+
+        synthWaveformFifo.prepareToWrite(
+            buffer.getNumSamples(), start1, size1, start2, size2);
+
+        const float* outputSamples = buffer.getReadPointer(0);
+
+        if (size1 > 0)
+        {
+            juce::FloatVectorOperations::copy(
+                synthWaveformSamples.data() + start1,
+                outputSamples,
+                size1);
+        }
+
+        if (size2 > 0)
+        {
+            juce::FloatVectorOperations::copy(
+                synthWaveformSamples.data() + start2,
+                outputSamples + size1,
+                size2);
+        }
+
+        synthWaveformFifo.finishedWrite(size1 + size2);
+    }
+
 
     // we filter here
 };
@@ -601,6 +723,44 @@ int CSC475SynthesizerAudioProcessor::readWaveformSamples(float* destination, int
     const int samplesRead = size1 + size2;
 
     waveformFifo.finishedRead(samplesRead);
+
+    return samplesRead;
+}
+
+
+int CSC475SynthesizerAudioProcessor::readSynthWaveformSamples(
+    float* destination, int maxSamples)
+{
+    if (destination == nullptr || maxSamples <= 0)
+        return 0;
+
+    int start1 = 0;
+    int size1 = 0;
+    int start2 = 0;
+    int size2 = 0;
+
+    synthWaveformFifo.prepareToRead(
+        maxSamples, start1, size1, start2, size2);
+
+    if (size1 > 0)
+    {
+        juce::FloatVectorOperations::copy(
+            destination,
+            synthWaveformSamples.data() + start1,
+            size1);
+    }
+
+    if (size2 > 0)
+    {
+        juce::FloatVectorOperations::copy(
+            destination + size1,
+            synthWaveformSamples.data() + start2,
+            size2);
+    }
+
+    const int samplesRead = size1 + size2;
+
+    synthWaveformFifo.finishedRead(samplesRead);
 
     return samplesRead;
 }

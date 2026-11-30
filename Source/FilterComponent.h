@@ -1,6 +1,7 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include "OscComponent.h"
 
 class FilterComponent : public juce::Component
 {
@@ -22,6 +23,14 @@ public:
 
 private:
     juce::ComboBox filterTypeSelector;
+    WaveRadioButton lowPassButton;
+    WaveRadioButton bandPassButton;
+    WaveRadioButton highPassButton;
+
+    void updateFilterButtons();
+
+    // Orange retro metallic knob appearance
+    RetroMetalKnobLookAndFeel filterKnobLookAndFeel { true };
 
     juce::Slider filterFrequencySlider;
     juce::Slider filterResonanceSlider;
@@ -59,6 +68,8 @@ private:
         std::unique_ptr<
             juce::AudioProcessorValueTreeState::SliderAttachment>&
             attachment);
+    
+
 
     float effectiveResonance { 1.0f };
     bool hasEffectiveResonance { false };
