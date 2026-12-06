@@ -86,6 +86,10 @@ Objective 2: Test and document the workflow.
 
 Fasciani and Wyse [1] study voice control of sound generators. SynthAssist [2] uses vocal imitation to search for synth settings; our system instead maps features directly and captures the resulting patch. Hunt et al. [3] inform our mapping design. Tzanetakis and Cook [4] provide background on audio descriptors. The Timbre Explorer [5] connects synthesis controls with live visual feedback. Shier et al. [6] explore mapping input timbre onto synthesizer controls. West et al. [7] discuss criteria for understandable and useful mappings. Gregorio and Kim [8] evaluate timbre-based synth controls, informing our evaluation approach. Kleinberger et al. [9] review voice-based musical interfaces, providing broader context for our project. Fiebrink et al. [10] introduce learning-based mappings through Wekinator, offering a comparison with our explicitly programmed mappings. Chowning [11] provides the foundation for FM synthesis and explains how modulation shapes a sound’s frequency content. Peeters [12] describes audio features that inform our measurement of vocal amplitude, brightness, and frequency-band energy. McPherson et al. [13] examine action-to-sound latency, informing our testing of responsiveness between vocal input and synth changes. Wanderley and Orio [14] discuss methods for evaluating musical input devices, supporting our assessment of voice-based control. McFee et al. [15] describe librosa, providing a reference for Python-based audio analysis and verification of our feature calculations.
 
+## Voice Mapping Demonstrations
+
+[View the interactive KITTY demonstrations](https://christophercoetzee.github.io/CSC475Synthesizer/kitty-demo/)
+
 ## References
 
 1. Fasciani, S., and Wyse, L. (2012). A Voice Interface for Sound Generators: Adaptive and Automatic Mapping of Gestures to Sound. NIME. 
@@ -127,3 +131,4 @@ Fasciani and Wyse [1] study voice control of sound generators. SynthAssist [2] u
     
 15. McFee, B., Raffel, C., Liang, D., Ellis, D. P. W., McVicar, M., Battenberg, E., and Nieto, O. (2015). librosa: Audio and Music Signal Analysis in Python. Proceedings of the 14th Python in Science Conference, 18–24.
     https://doi.org/10.25080/Majora-7b98e3ed-003
+
